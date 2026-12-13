@@ -1,11 +1,14 @@
+
 name: Build VELR Android APK
 
 on:
-  workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
-      - 'VELR_Android_Project.zip'
+      - 'VELR_Android_Project(3).zip'
       - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
 
 jobs:
   build:
@@ -28,22 +31,28 @@ jobs:
 
       - name: Extract Android project
         run: |
-          unzip -q VELR_Android_Project.zip -d buildsrc
-          PROJECT_FILE=$(find buildsrc -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "Android Gradle project files were not found."
-            find buildsrc -maxdepth 5 -type f
+          mkdir -p buildsrc
+          unzip -q 'VELR_Android_Project(3).zip' -d buildsrc
+          PROJECT_DIR="$(find buildsrc -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android project not found"
             exit 1
           fi
-          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
         run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Prepare APK
+        run: |
+          mkdir -p output
+          find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/debug/*.apk' -exec cp {} output/VELR.apk \;
+          test -f output/VELR.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VELR-Android-APK
-          path: buildsrc/**/build/outputs/apk/debug/*.apk
+          path: output/VELR.apk
           if-no-files-found: error
           
