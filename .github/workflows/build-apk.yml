@@ -1,4 +1,3 @@
-
 name: Build VELR Android APK
 
 on:
@@ -22,31 +21,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Extract Android project
         run: |
           unzip -q VELR_Android_Project.zip -d buildsrc
-          WRAPPER=$(find buildsrc -type f -name gradlew | head -n 1)
-          if [ -z "$WRAPPER" ]; then
-            echo "Gradle wrapper not found"
+          PROJECT_FILE=$(find buildsrc -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "Android Gradle project files were not found."
+            find buildsrc -maxdepth 5 -type f
             exit 1
           fi
-          echo "PROJECT_DIR=$(dirname "$WRAPPER")" >> "$GITHUB_ENV"
+          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
       - name: Build APK
-        run: |
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Find APK
-        id: apk
-        run: |
-          APK=$(find "$PROJECT_DIR" -type f -name '*.apk' | head -n 1)
-          test -n "$APK"
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
+        run: gradle -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VELR-Android-APK
-          path: ${{ steps.apk.outputs.path }}
+          path: buildsrc/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
