@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'VELR_Android_Project(3).zip'
+      - 'VELR_Android_Project(3)(3).zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ jobs:
       - name: Extract Android project
         run: |
           mkdir -p buildsrc
-          unzip -q 'VELR_Android_Project(3).zip' -d buildsrc
+          unzip -q 'VELR_Android_Project(3)(3).zip' -d buildsrc
           PROJECT_DIR="$(find buildsrc -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
           if [ -z "$PROJECT_DIR" ]; then
             echo "Android project not found"
