@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'VELR_Android_Project(3)(3)(2).zip'
+      - 'VELR_Android_Project(3)(3)(2)(2).zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
@@ -23,6 +23,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -31,7 +34,7 @@ jobs:
       - name: Extract Android project
         run: |
           mkdir -p buildsrc
-          unzip -q 'VELR_Android_Project(3)(3)(2).zip' -d buildsrc
+          unzip -q 'VELR_Android_Project(3)(3)(2)(2).zip' -d buildsrc
           PROJECT_DIR="$(find buildsrc -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
           if [ -z "$PROJECT_DIR" ]; then
             echo "Android project not found"
