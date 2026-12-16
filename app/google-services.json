@@ -1,0 +1,39 @@
+{
+"project_info": {
+"project_number": "551257480622",
+"project_id": "velr-90f7f",
+"storage_bucket": "velr-90f7f.firebasestorage.app"
+},
+"client": [
+{
+"client_info": {
+"mobilesdk_app_id": "1:551257480622:android:07492781a02487e3337c3f",
+"android_client_info": {
+"package_name": "com.velr.cardgames"
+}
+},
+"oauth_client": [
+{
+"client_id": "551257480622-865dd4knmrn6vapd2lmegruilp4e0epg.apps.googleusercontent.com",
+"client_type": 3
+}
+],
+"api_key": [
+{
+"current_key": "AIzaSyCK5QLHJb12rwP__6by54hGizVdPni3ymo"
+}
+],
+"services": {
+"appinvite_service": {
+"other_platform_oauth_client": [
+{
+"client_id": "551257480622-865dd4knmrn6vapd2lmegruilp4e0epg.apps.googleusercontent.com",
+"client_type": 3
+}
+]
+}
+}
+}
+],
+"configuration_version": "1"
+}
