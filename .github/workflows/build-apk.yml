@@ -25,11 +25,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install SDK packages
+      - name: Install Android SDK packages
         run: |
+          yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
@@ -42,14 +43,7 @@ jobs:
           set -e
           mkdir -p buildsrc
 
-          ZIP_FILE='VELR_Android_Project(3)(3)(2)(2).zip'
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Project ZIP not found"
-            exit 1
-          fi
-
-          unzip -q "$ZIP_FILE" -d buildsrc
+          unzip -q 'VELR_Android_Project(3)(3)(2)(2).zip' -d buildsrc
 
           PROJECT_DIR="$(find buildsrc -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
 
@@ -76,7 +70,6 @@ jobs:
           fi
 
           cp "$APK_PATH" output/VELR.apk
-          test -f output/VELR.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
