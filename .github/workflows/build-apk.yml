@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'VELR_Android_Project(3)(3)(2)(2).zip'
+      - 'VELR_Android_Project_UPDATED(1).zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
@@ -42,8 +42,6 @@ jobs:
             exit 1
           fi
 
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-
           yes | "$SDKMANAGER" --licenses || true
 
           "$SDKMANAGER" \
@@ -56,14 +54,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android project
+      - name: Extract VELR project
         run: |
           set -e
 
-          ZIP_FILE='VELR_Android_Project(3)(3)(2)(2).zip'
+          ZIP_FILE="VELR_Android_Project_UPDATED(1).zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "Project ZIP file not found: $ZIP_FILE"
+            echo "ERROR: ZIP file not found"
             exit 1
           fi
 
@@ -76,18 +74,21 @@ jobs:
           \) -printf '%h\n' | head -n 1)"
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Android Gradle project not found"
+            echo "ERROR: Gradle project settings file not found inside ZIP"
+            echo "ZIP contents:"
+            find buildsrc -maxdepth 4 -type f | head -100
             exit 1
           fi
 
+          echo "Found project at: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Build APK
+      - name: Build VELR APK
         run: |
           set -e
           gradle -p "$PROJECT_DIR" --no-daemon clean assembleDebug
 
-      - name: Prepare APK
+      - name: Find and prepare APK
         run: |
           set -e
 
@@ -97,13 +98,14 @@ jobs:
             -path '*/build/outputs/apk/debug/*.apk' | head -n 1)"
 
           if [ -z "$APK_PATH" ]; then
-            echo "APK was not generated"
+            echo "ERROR: APK was not generated"
             exit 1
           fi
 
           cp "$APK_PATH" output/VELR.apk
+          ls -lh output/VELR.apk
 
-      - name: Upload APK
+      - name: Upload VELR APK
         uses: actions/upload-artifact@v4
         with:
           name: VELR-Android-APK
