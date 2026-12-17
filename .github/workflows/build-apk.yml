@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'VELR_Android_Project_UPDATED(1).zip'
+      - '**.zip'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Build VELR 1.2
+    name: Build VELR APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,16 +38,11 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-          if [ ! -d "$SDK_ROOT/cmdline-tools" ]; then
-            echo "Android command-line tools not found"
-            exit 1
-          fi
-
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" \
             -type f -name sdkmanager -print -quit)"
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
+            echo "Android SDK manager not found"
             exit 1
           fi
 
@@ -65,42 +60,59 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract VELR project
+      - name: Find and extract VELR project
         shell: bash
         run: |
           set -e
 
-          ZIP_FILE="VELR_Android_Project_UPDATED(1).zip"
+          mkdir -p buildsrc
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Project ZIP not found: $ZIP_FILE"
+          echo "Searching for Android project ZIP..."
+
+          ZIP_FILE=""
+
+          while IFS= read -r candidate; do
+            if unzip -Z1 "$candidate" | \
+              grep -Eq '(^|/)settings\.gradle(\.kts)?$'; then
+              ZIP_FILE="$candidate"
+              break
+            fi
+          done < <(
+            find . -type f -iname '*.zip' \
+              -not -path './.git/*' | sort
+          )
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No ZIP containing an Android Gradle project was found."
+            echo "Repository files:"
+            find . -maxdepth 3 -type f | head -100
             exit 1
           fi
 
-          mkdir -p buildsrc
+          echo "Found project ZIP: $ZIP_FILE"
+
           unzip -q "$ZIP_FILE" -d buildsrc
 
-          PROJECT_DIR="buildsrc/VELR_Android_Project"
+          PROJECT_DIR="$(find buildsrc -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) -printf '%h\n' | head -n 1)"
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
-            echo "Gradle settings file not found"
-            find buildsrc -maxdepth 4 -type f | head -100
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Gradle project settings not found after extraction"
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "App build.gradle not found"
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/google-services.json" ]; then
-            echo "Firebase configuration file not found"
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+            echo "Android app Gradle file not found"
+            find "$PROJECT_DIR" -maxdepth 3 -type f
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "VELR project verified successfully"
+          echo "VELR project found successfully: $PROJECT_DIR"
 
       - name: Build VELR APK
         shell: bash
@@ -126,13 +138,13 @@ jobs:
             -print -quit)"
 
           if [ -z "$APK_PATH" ]; then
-            echo "APK file was not generated"
+            echo "APK was not generated"
             exit 1
           fi
 
           cp "$APK_PATH" output/VELR.apk
 
-          echo "APK generated successfully:"
+          echo "APK successfully generated:"
           ls -lh output/VELR.apk
 
       - name: Upload VELR APK
