@@ -2,22 +2,17 @@
 name: Build VELR Android APK
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '**.zip'
-      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build VELR APK
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,130 +23,40 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare Android SDK
-        shell: bash
-        run: |
-          set -e
-
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" \
-            -type f -name sdkmanager -print -quit)"
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android SDK manager not found"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" \
-            --sdk_root="$SDK_ROOT" --licenses || true
-
-          "$SDKMANAGER" \
-            --sdk_root="$SDK_ROOT" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Find and extract VELR project
+      - name: Locate Android project
         shell: bash
         run: |
-          set -e
-
-          mkdir -p buildsrc
-
-          echo "Searching for Android project ZIP..."
-
-          ZIP_FILE=""
-
-          while IFS= read -r candidate; do
-            if unzip -Z1 "$candidate" | \
-              grep -Eq '(^|/)settings\.gradle(\.kts)?$'; then
-              ZIP_FILE="$candidate"
-              break
-            fi
-          done < <(
-            find . -type f -iname '*.zip' \
-              -not -path './.git/*' | sort
-          )
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No ZIP containing an Android Gradle project was found."
-            echo "Repository files:"
-            find . -maxdepth 3 -type f | head -100
-            exit 1
-          fi
-
-          echo "Found project ZIP: $ZIP_FILE"
-
-          unzip -q "$ZIP_FILE" -d buildsrc
-
-          PROJECT_DIR="$(find buildsrc -type f \( \
-            -name settings.gradle -o \
-            -name settings.gradle.kts \
-          \) -printf '%h\n' | head -n 1)"
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Gradle project settings not found after extraction"
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
-             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
-            echo "Android app Gradle file not found"
-            find "$PROJECT_DIR" -maxdepth 3 -type f
-            exit 1
-          fi
-
+          set -euo pipefail
+          SETTINGS_FILE="$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)"
+          test -n "$SETTINGS_FILE"
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          test -f "$PROJECT_DIR/app/build.gradle"
+          test -f "$PROJECT_DIR/app/google-services.json"
 
-          echo "VELR project found successfully: $PROJECT_DIR"
-
-      - name: Build VELR APK
+      - name: Build debug APK
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+          gradle -p "$PROJECT_DIR" --no-daemon clean assembleDebug
+          APK_PATH="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          ls -lh "$APK_PATH"
+          sha256sum "$APK_PATH"
 
-          gradle \
-            -p "$PROJECT_DIR" \
-            --no-daemon \
-            --stacktrace \
-            clean assembleDebug
-
-      - name: Find and prepare APK
-        shell: bash
-        run: |
-          set -e
-
-          mkdir -p output
-
-          APK_PATH="$(find "$PROJECT_DIR" \
-            -type f \
-            -path '*/build/outputs/apk/debug/*.apk' \
-            -print -quit)"
-
-          if [ -z "$APK_PATH" ]; then
-            echo "APK was not generated"
-            exit 1
-          fi
-
-          cp "$APK_PATH" output/VELR.apk
-
-          echo "APK successfully generated:"
-          ls -lh output/VELR.apk
-
-      - name: Upload VELR APK
+      - name: Upload VELR APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VELR-Android-APK
-          path: output/VELR.apk
+          name: VELR-ONLINE-debug-APK
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
-          
