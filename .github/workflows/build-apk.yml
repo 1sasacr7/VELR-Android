@@ -3,25 +3,19 @@ name: Build VELR Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 permissions:
   contents: read
-  actions: read
-
-concurrency:
-  group: velr-android-apk-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
     name: Build and upload VELR APK
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -30,81 +24,73 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Locate Android SDK tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${ANDROID_HOME:-}" ]; then
-            echo "ANDROID_HOME is not set on this runner." >&2
-            exit 1
-          fi
-          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          elif command -v sdkmanager >/dev/null 2>&1; then
-            echo "sdkmanager is already available on PATH"
-          else
-            echo "Android sdkmanager was not found in the runner SDK." >&2
-            find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager -print || true
-            exit 1
-          fi
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK packages and accept licenses
+      - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          sdkmanager "platform-tools"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Locate and validate Android project
-        id: project
+      - name: Locate or extract Android project
         shell: bash
         run: |
           set -euo pipefail
-          SETTINGS_FILE="$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)"
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "Could not find settings.gradle." >&2
+          PROJECT_DIR=""
+          SETTINGS_FILE="$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) -not -path '*/.gradle/*' -print -quit || true)"
+
+          if [ -n "$SETTINGS_FILE" ]; then
+            PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          else
+            mkdir -p "$RUNNER_TEMP/velr-extracted"
+            while IFS= read -r ARCHIVE; do
+              CANDIDATE="$RUNNER_TEMP/velr-extracted/$(basename "$ARCHIVE" .zip)"
+              mkdir -p "$CANDIDATE"
+              unzip -q "$ARCHIVE" -d "$CANDIDATE" || continue
+              SETTINGS_FILE="$(find "$CANDIDATE" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -not -path '*/.gradle/*' -print -quit || true)"
+              if [ -n "$SETTINGS_FILE" ]; then
+                CANDIDATE_PROJECT="$(dirname "$SETTINGS_FILE")"
+                if [ -f "$CANDIDATE_PROJECT/app/build.gradle" ] || [ -f "$CANDIDATE_PROJECT/app/build.gradle.kts" ]; then
+                  PROJECT_DIR="$CANDIDATE_PROJECT"
+                  break
+                fi
+              fi
+            done < <(find . -maxdepth 4 -type f -iname '*.zip' -not -path './.git/*' | sort)
+          fi
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "::error::No Android project found. Commit the extracted project folders or its ZIP archive."
+            find . -maxdepth 3 -type f | sort | head -200
             exit 1
           fi
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-          test -f "$PROJECT_DIR/build.gradle"
-          test -f "$PROJECT_DIR/app/build.gradle"
+
+          echo "Android project found at: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           test -f "$PROJECT_DIR/app/google-services.json"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Android project directory: $PROJECT_DIR"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
       - name: Build debug APK
-        id: apk
         shell: bash
-        env:
-          PROJECT_DIR: ${{ steps.project.outputs.project_dir }}
         run: |
           set -euo pipefail
-          gradle -p "$PROJECT_DIR" --no-daemon --stacktrace clean assembleDebug
+          gradle -p "$PROJECT_DIR" --no-daemon clean assembleDebug
           APK_PATH="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -s "$APK_PATH" ]; then
-            echo "Build completed but the expected APK was not created: $APK_PATH" >&2
-            find "$PROJECT_DIR/app/build/outputs" -maxdepth 5 -type f -print 2>/dev/null || true
-            exit 1
-          fi
-          mkdir -p dist
-          cp "$APK_PATH" dist/VELR-ONLINE-debug.apk
-          echo "apk_path=dist/VELR-ONLINE-debug.apk" >> "$GITHUB_OUTPUT"
-          ls -lh dist/VELR-ONLINE-debug.apk
-          sha256sum dist/VELR-ONLINE-debug.apk
+          test -s "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          ls -lh "$APK_PATH"
+          sha256sum "$APK_PATH"
 
       - name: Upload VELR APK
         uses: actions/upload-artifact@v4
         with:
           name: VELR-ONLINE-debug-APK
-          path: dist/VELR-ONLINE-debug.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
